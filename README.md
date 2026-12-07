@@ -47,7 +47,7 @@ Les images téléversées sont converties en JPEG redimensionné pour limiter l'
 
 Le lien joueur contient une copie de la configuration publiée, compressée lorsque le navigateur le permet. Il ouvre directement le jeu et crée une session indépendante. Le score est calculé ainsi : `max(0, 1000 × nombre de paires − 100 × coups − 10 × secondes)`.  L'administrateur peut ouvrir ce même lien dans un nouvel onglet sans partager son état d'administration.
 
-Le QR code est généré par le service externe `api.qrserver.com`, qui reçoit l'URL complète et donc la configuration encodée (textes et images). N'utilise pas ce partage pour du contenu confidentiel. La configuration complète est encodée dans le lien ; les liens particulièrement longs (notamment avec plusieurs images téléversées) peuvent dépasser la capacité pratique d'un QR code et sont alors affichés sous forme de lien copiable uniquement. Pour un QR plus compact, privilégie les images hébergées à des URL accessibles publiquement.
+Le QR code est généré localement dans le navigateur à partir du lien joueur. La configuration utilise désormais un format compact puis une compression gzip quand elle est disponible. Les liens particulièrement longs (notamment avec plusieurs images téléversées) peuvent dépasser la capacité pratique d'un QR code et sont alors affichés sous forme de lien copiable uniquement. Pour un QR plus compact, privilégie les images hébergées à des URL accessibles publiquement.
 
 ## Limites du prototype localStorage
 

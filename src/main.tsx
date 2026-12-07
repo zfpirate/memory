@@ -8,7 +8,7 @@ import {
 import './styles.css'
 import { createNewPlayerSession, getLatestVersionNumber, getLaunchedGame, getOrCreatePlayerSession, loadAppData, saveAppData, savePlayerSession } from './storage'
 import { calculateScore, createId, createPublication, getCardLabel, isMatch, validateDraft } from './game'
-import { createQrDataUrl, decodeGameFromLink, encodeGameForLink, MAX_QR_LINK_LENGTH } from './share'
+import { createQrDataUrl, decodeGameFromLink, encodeGameForLink, MAX_DIRECT_LINK_LENGTH, MAX_QR_LINK_LENGTH } from './share'
 import type { AdminDraft, AppData, CardContent, CardKind, GamePublication, MemoryPair, PairMode, PlayerSession, Score } from './types'
 
 type Route = { type: 'admin' } | { type: 'leaderboard' } | { type: 'play'; payload: string }
@@ -16,6 +16,8 @@ type Route = { type: 'admin' } | { type: 'leaderboard' } | { type: 'play'; paylo
 function readRoute(): Route {
   const hash = window.location.hash.slice(1)
   if (hash.startsWith('play=')) return { type: 'play', payload: hash.slice(5) }
+  const queryPayload = new URLSearchParams(window.location.search).get('play')
+  if (queryPayload) return { type: 'play', payload: queryPayload }
   if (hash === 'leaderboard') return { type: 'leaderboard' }
   return { type: 'admin' }
 }
@@ -372,6 +374,12 @@ function AdminView({ data, setData, updateDraft, onNotice }: {
     try {
       const payload = await encodeGameForLink(game)
       const url = `${window.location.origin}${window.location.pathname}#play=${payload}`
+      if (url.length > MAX_DIRECT_LINK_LENGTH) {
+        setShareUrl(url)
+        setShareMessage(`Lien trop volumineux (${url.length} caractères). Utilise uniquement des URL d’images HTTPS et moins de texte.`)
+        setShareBusy(false)
+        return
+      }
       setShareUrl(url)
       if (url.length <= MAX_QR_LINK_LENGTH) {
         try {

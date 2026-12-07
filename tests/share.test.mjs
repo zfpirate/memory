@@ -29,7 +29,7 @@ test('les configurations contenant de longues descriptions peuvent être compres
   const game = makeGame()
   game.pairs[0].cards[1].description = 'Description pédagogique '.repeat(400)
   const payload = await encodeGameForLink(game)
-  assert.ok(payload.startsWith('z.') || payload.startsWith('j.'))
+  assert.ok(payload.startsWith('q.') || payload.startsWith('m.') || payload.startsWith('z.') || payload.startsWith('j.'))
   const decoded = await decodeGameFromLink(payload)
   assert.equal(decoded.pairs[0].cards[1].description, game.pairs[0].cards[1].description)
   if (typeof CompressionStream !== 'undefined') assert.ok(payload.length < JSON.stringify(game).length)
