@@ -8,7 +8,7 @@ import {
 import './styles.css'
 import { createNewPlayerSession, getLatestVersionNumber, getLaunchedGame, getOrCreatePlayerSession, loadAppData, saveAppData, savePlayerSession } from './storage'
 import { calculateScore, createId, createPublication, getCardLabel, isMatch, validateDraft } from './game'
-import { decodeGameFromLink, encodeGameForLink } from './share'
+import { createQrDataUrl, decodeGameFromLink, encodeGameForLink, MAX_QR_LINK_LENGTH } from './share'
 import type { AdminDraft, AppData, CardContent, CardKind, GamePublication, MemoryPair, PairMode, PlayerSession, Score } from './types'
 
 type Route = { type: 'admin' } | { type: 'leaderboard' } | { type: 'play'; payload: string }
@@ -255,7 +255,7 @@ function GameView({ session, setSession, scores, setScores, onHome }: {
         <div className="game-version">Version {session.game.version} · {session.game.name}</div>
         <button className="text-button" onClick={() => setShowHelp((value) => !value)}><Eye size={17} /> Règles</button>
       </div>
-      {showHelp && <div className="help-panel">Retourne deux cartes. Une paire correcte reste visible. Une mauvaise combinaison se retourne automatiquement. Chaque tentative de deux cartes compte pour un coup.</div>}
+      {showHelp && <div className="help-panel">Retourne deux cartes. Une paire correcte reste visible. Une mauvaise combinaison se retourne automatiquement. Chaque tentative de deux cartes compte pour un coup. Score = 1000 par paire − 100 par coup − 10 par seconde écoulée, sans descendre sous 0.</div>}
       <div className="game-layout">
         <div className="game-head">
           <div><p className="eyebrow">À TOI DE JOUER</p><h1>{session.game.name}</h1><p className="game-subtitle">Retrouve les {totalPairs} paires pour terminer la partie.</p></div>
@@ -283,7 +283,7 @@ function GameView({ session, setSession, scores, setScores, onHome }: {
         </div>
         <div className="player-actions"><button className="btn secondary" onClick={restart}><RotateCcw size={16} /> Recommencer</button><span>{session.status === 'ready' ? 'La partie commence à ton premier clic.' : session.status === 'finished' ? 'Toutes les paires sont trouvées !' : 'Continue, tu es sur la bonne voie.'}</span></div>
       </div>
-      {showResult && <div className="modal-backdrop"><div className="success-modal"><div className="trophy-bubble"><Trophy size={42} /></div><p className="eyebrow">PARTIE TERMINÉE</p><h2>Bien joué ! 🎉</h2><p className="success-copy">Tu as retrouvé toutes les paires.</p><div className="result-row"><div><span>Temps</span><strong>{timeLabel}</strong></div><div><span>Coups</span><strong>{session.moves}</strong></div><div><span>Paires</span><strong>{totalPairs}</strong></div><div><span>Score</span><strong>{calculateScore(totalPairs, session.moves, session.seconds)}</strong></div></div>
+      {showResult && <div className="modal-backdrop"><div className="success-modal"><div className="trophy-bubble"><Trophy size={42} /></div><p className="eyebrow">PARTIE TERMINÉE</p><h2>Bien joué ! 🎉</h2><p className="success-copy">Tu as retrouvé toutes les paires.</p><p className="score-formula">Score = {totalPairs} × 1000 − {session.moves} × 100 − {session.seconds} × 10, plancher à 0.</p><div className="result-row"><div><span>Temps</span><strong>{timeLabel}</strong></div><div><span>Coups</span><strong>{session.moves}</strong></div><div><span>Paires</span><strong>{totalPairs}</strong></div><div><span>Score</span><strong>{calculateScore(totalPairs, session.moves, session.seconds)}</strong></div></div>
         {session.game.nicknamesRequired && <label className="field"><span>Ton pseudo</span><input value={pseudoInput} onChange={(event) => setPseudoInput(event.target.value)} placeholder="Ex. Alex" maxLength={24} /></label>}
         {!session.game.nicknamesRequired && <label className="field"><span>Pseudo <small>(facultatif)</small></span><input value={pseudoInput} onChange={(event) => setPseudoInput(event.target.value)} placeholder="Ex. Alex" maxLength={24} /></label>}
         <div className="modal-actions"><button className="btn secondary" onClick={restart}>Rejouer</button><button className="btn primary" onClick={saveScore}>{session.game.leaderboard ? (scoreSaved ? 'Terminer' : 'Enregistrer mon score') : 'Terminer'}</button></div>
@@ -316,6 +316,7 @@ function AdminView({ data, setData, updateDraft, onNotice }: {
   const [undoDraft, setUndoDraft] = useState<AdminDraft | null>(null)
   const [validationErrors, setValidationErrors] = useState<string[]>([])
   const [shareUrl, setShareUrl] = useState('')
+  const [qrDataUrl, setQrDataUrl] = useState('')
   const [shareBusy, setShareBusy] = useState(false)
   const [shareMessage, setShareMessage] = useState('')
   const activeGame = data.published.versions.find((game) => game.id === data.published.activeGameId) ?? null
@@ -344,6 +345,7 @@ function AdminView({ data, setData, updateDraft, onNotice }: {
       },
     }))
     setShareUrl('')
+    setQrDataUrl('')
     setShareMessage('Nouvelle version publiée. Tu peux maintenant la lancer et partager son lien.')
     setTab('share')
     onNotice(`Version ${publication.version} publiée.`)
@@ -365,14 +367,22 @@ function AdminView({ data, setData, updateDraft, onNotice }: {
 
   const createShareLink = async (game: GamePublication) => {
     setShareBusy(true)
+    setQrDataUrl('')
     setShareMessage('Préparation du lien de partage…')
     try {
       const payload = await encodeGameForLink(game)
       const url = `${window.location.origin}${window.location.pathname}#play=${payload}`
       setShareUrl(url)
-      setShareMessage(url.length > 2200
-        ? 'Lien prêt. Il est long : la création du QR code pourrait être difficile à scanner.'
-        : 'Lien prêt : il ouvre directement une session indépendante avec cette version du jeu.')
+      if (url.length <= MAX_QR_LINK_LENGTH) {
+        try {
+          setQrDataUrl(await createQrDataUrl(url))
+          setShareMessage('Lien prêt : il ouvre directement une session indépendante avec cette version du jeu.')
+        } catch (error) {
+          setShareMessage(error instanceof Error ? error.message : 'Impossible de créer le QR code.')
+        }
+      } else {
+        setShareMessage(`Lien prêt, mais trop long pour un QR fiable (${url.length} caractères). Utilise des URL d’images HTTPS ou moins de contenu.`)
+      }
     } catch (error) {
       setShareMessage(error instanceof Error ? error.message : 'Impossible de préparer le lien.')
     } finally {
@@ -401,6 +411,7 @@ function AdminView({ data, setData, updateDraft, onNotice }: {
   const setActiveVersion = (id: string) => {
     setData((current) => ({ ...current, published: { ...current.published, activeGameId: id, launchedGameId: current.published.launchedGameId === id ? id : null } }))
     setShareUrl('')
+    setQrDataUrl('')
   }
 
   return (
@@ -454,7 +465,7 @@ function AdminView({ data, setData, updateDraft, onNotice }: {
               {shareBusy && <p className="share-feedback">Génération du lien…</p>}
               {shareMessage && <p className="share-feedback">{shareMessage}</p>}
               {shareUrl ? <>
-                {shareUrl.length <= 2200 ? <div className="qr"><img src={`https://api.qrserver.com/v1/create-qr-code/?size=320x320&format=svg&ecc=L&data=${encodeURIComponent(shareUrl)}`} alt="QR code du lien de la partie" /></div> : <div className="qr-too-large"><QrCode size={34} /><strong>Lien trop long pour un QR fiable</strong><span>Essaie avec moins d’images ou des images hébergées par URL.</span></div>}
+                {qrDataUrl ? <div className="qr"><img src={qrDataUrl} alt="QR code du lien de la partie" /></div> : <div className="qr-too-large"><QrCode size={34} /><strong>{shareBusy ? 'Génération du QR code…' : 'Lien trop long pour un QR fiable'}</strong><span>{shareBusy ? 'Préparation locale du QR code.' : 'Utilise des images hébergées par URL HTTPS ou réduis le nombre de paires.'}</span></div>}
                 <label className="share-link"><Link2 size={16} /><input readOnly value={shareUrl} aria-label="Lien des joueurs" /><button onClick={() => void copy(shareUrl, 'Lien joueur')}><Copy size={15} /> Copier</button></label>
                 <button className="text-button share-open-link" onClick={() => window.open(shareUrl, '_blank', 'noopener,noreferrer')}><ExternalLink size={15} /> Tester le lien dans un nouvel onglet</button>
               </> : <div className="share-placeholder"><QrCode size={40} /><p>Lance une version publiée pour générer le QR code et le lien joueur.</p></div>}
@@ -619,7 +630,7 @@ async function resizeImage(file: File): Promise<string> {
     throw new Error('Cette image ne peut pas être décodée. Essaie un PNG, JPEG ou WebP valide.')
   }
   try {
-    const maxDimension = 520
+    const maxDimension = 320
     const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height))
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(bitmap.width * scale))
@@ -629,11 +640,11 @@ async function resizeImage(file: File): Promise<string> {
     context.fillStyle = '#ffffff'
     context.fillRect(0, 0, canvas.width, canvas.height)
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    let quality = 0.78
+    let quality = 0.62
     let blob: Blob | null = null
     for (let attempt = 0; attempt < 5; attempt += 1) {
       blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
-      if (blob && blob.size <= 180 * 1024) break
+      if (blob && blob.size <= 120 * 1024) break
       quality -= 0.1
     }
     if (!blob) throw new Error('La compression de l’image a échoué.')

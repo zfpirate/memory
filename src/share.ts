@@ -1,5 +1,8 @@
 import { validateGame } from './game.ts'
 import type { GamePublication } from './types'
+import QRCode from 'qrcode'
+
+export const MAX_QR_LINK_LENGTH = 2800
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = ''
@@ -49,4 +52,15 @@ export async function decodeGameFromLink(payload: string): Promise<GamePublicati
   const parsed: unknown = JSON.parse(new TextDecoder().decode(raw))
   if (!validateGame(parsed)) throw new Error('La configuration publiée est incomplète ou invalide.')
   return parsed
+}
+
+export async function createQrDataUrl(value: string): Promise<string> {
+  if (value.length > MAX_QR_LINK_LENGTH) {
+    throw new Error('Le lien est trop long pour être encodé dans un QR code fiable.')
+  }
+  return QRCode.toDataURL(value, {
+    errorCorrectionLevel: 'L',
+    margin: 2,
+    width: 320,
+  })
 }
