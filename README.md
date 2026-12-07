@@ -9,6 +9,7 @@ Application React/TypeScript proposant un jeu Memory individuel, un classement, 
 - Pseudo facultatif ou obligatoire
 - Classement des meilleurs temps
 - Brouillon des cartes avec publication instantanée
+- Choix du type d'association pour chaque paire : image-image, définition-définition ou image-définition
 - Lien et QR code de partage
 - Activation/désactivation du classement
 - Statistiques et réinitialisation
